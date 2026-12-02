@@ -26,11 +26,11 @@ Database `malibu.db`, semua tabel, dan 4 paket default (Harian, Bulanan, Triwula
 |---|---|---|
 | `DB_PATH` | Lokasi database SQLite (relatif ke folder proyek) | `malibu.db` |
 | `ADMIN_EMAIL` | Email admin utama | `admin@malibu.local` |
-| `ADMIN_PASSWORD` | Password admin utama (min. 8 karakter) | *isi sendiri* |
+| `ADMIN_PASSWORD` | Password admin utama (min. 8 karakter) | `admin123` |
 | `DEMO_LOGIN_ENABLED` | `true` untuk mengaktifkan tombol login cepat; selain itu nonaktif | `false` |
 | `DEMO_LOGIN_NAME` | Nama akun demo | `Pa Andi` |
 | `DEMO_LOGIN_EMAIL` | Email akun demo (terisi otomatis di kolom login) | `pa.andi@malibu.local` |
-| `DEMO_LOGIN_PASSWORD` | Password akun demo (min. 8 karakter; nilai contoh dari `.env.example` ditolak) | *isi sendiri* |
+| `DEMO_LOGIN_PASSWORD` | Password akun demo  | `andipa321` |
 
 `.env` sudah masuk `.gitignore`. Jangan menaruh kredensial di source code.
 

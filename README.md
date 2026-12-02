@@ -1,16 +1,12 @@
 # Malibu Gym V2 (prototype)
 
-Prototype transformasi digital Gym Malibu: registrasi member, paket & kasir, QR Code akses, gate simulasi,
-alert keamanan, dashboard operasional, jam tersibuk, clustering KMeans, prediksi churn
+Prototype transformasi digital gym: registrasi member, paket & kasir, QR Code akses, Smart Access Gate (simulasi),
+alert keamanan, dashboard operasional, jam tersibuk, clustering K-Means, prediksi churn
 (Logistic Regression vs Random Forest), dan notifikasi member At-Risk.
 
 **Stack:** Python, Streamlit, SQLite, pandas, scikit-learn, Plotly, qrcode, OpenCV.
 
----
-
-## Cara pakai
-
-### 1. Persiapan (sekali saja)
+## Instalasi
 
 Butuh Python 3.10 atau lebih baru.
 
@@ -22,133 +18,97 @@ pip install -r requirements.txt
 cp .env.example .env               # Windows: copy .env.example .env
 ```
 
-Buka file `.env` lalu **ganti `ADMIN_PASSWORD`** (minimal 8 karakter). Isi file `.env`:
+Database `malibu.db`, semua tabel, dan 4 paket default (Harian, Bulanan, Triwulan, Tahunan) dibuat otomatis saat aplikasi dijalankan.
 
-| Variabel         | Fungsi                                                          | Contoh                  |
-|------------------|-----------------------------------------------------------------|-------------------------|
-| `DB_PATH`        | Lokasi file database SQLite (relatif ke folder proyek)          | `malibu.db`             |
-| `ADMIN_EMAIL`    | Email untuk login admin                                         | `admin@malibu.local`    |
-| `ADMIN_PASSWORD` | Password admin                                                  | `adminmalibu123`        |
->>>>>>> 8a7318da1f2769857e677cf2e6095d8dbfd51ba4
+## Konfigurasi (`.env`)
 
-> Tidak perlu membuat database secara manual. File `malibu.db`, semua tabel, dan 4 paket default
-> (Harian, Bulanan, Triwulan, Tahunan) dibuat **otomatis** saat aplikasi dijalankan.
+| Variabel | Fungsi | Contoh |
+|---|---|---|
+| `DB_PATH` | Lokasi database SQLite (relatif ke folder proyek) | `malibu.db` |
+| `ADMIN_EMAIL` | Email admin utama | `admin@malibu.local` |
+| `ADMIN_PASSWORD` | Password admin utama (min. 8 karakter) | *isi sendiri* |
+| `DEMO_LOGIN_ENABLED` | `true` untuk mengaktifkan tombol login cepat; selain itu nonaktif | `false` |
+| `DEMO_LOGIN_NAME` | Nama akun demo | `Pa Andi` |
+| `DEMO_LOGIN_EMAIL` | Email akun demo (terisi otomatis di kolom login) | `pa.andi@malibu.local` |
+| `DEMO_LOGIN_PASSWORD` | Password akun demo (min. 8 karakter; nilai contoh dari `.env.example` ditolak) | *isi sendiri* |
 
-### 2. Menjalankan
+`.env` sudah masuk `.gitignore`. Jangan menaruh kredensial di source code.
+
+## Menjalankan
 
 ```bash
 streamlit run app.py
 ```
 
-Buka alamat yang tampil di terminal (biasanya http://localhost:8501).
+Buka http://localhost:8501.
 
-### 3. Login admin
+## Login
 
-Masuk di tab **Masuk** dengan `ADMIN_EMAIL` dan `ADMIN_PASSWORD` dari `.env`.
-Jika admin belum ada, halaman login menampilkan peringatan kuning berisi langkah perbaikannya.
+- **Login biasa:** tab *Masuk* dengan email dan password. Admin utama berasal dari `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
+- **Login cepat "Masuk sebagai Pa Andi"** (untuk konsultasi/presentasi): isi `DEMO_LOGIN_*` di `.env`, setel
+  `DEMO_LOGIN_ENABLED=true`, restart aplikasi. Tombol akan muncul di halaman login dan langsung masuk sebagai **Admin**.
+  - Akun dibuat otomatis **hanya bila belum ada**. Akun yang sudah ada tidak pernah di-reset password atau perannya;
+    bila emailnya sudah dipakai akun non-admin, login cepat ditolak dengan pesan penjelasan.
+  - Bila konfigurasi tidak lengkap, halaman login menampilkan pesan cara memperbaikinya.
+  - Pada deployment publik **biarkan `DEMO_LOGIN_ENABLED=false`** (atau hapus). Email demo tetap terisi otomatis di kolom login
+    bila `DEMO_LOGIN_EMAIL` diisi, jadi kosongkan juga variabel itu di deployment publik.
+- **Registrasi:** tab *Daftar* selalu membuat akun Member.
+- Admin lain dapat dibuat dengan `python -m scripts.create_admin email@contoh.com PasswordBaru123`.
 
-### 4. Alur demo yang disarankan
+## Fitur
 
-1. **Member** mendaftar di tab *Daftar*, lalu masuk, pilih paket di *Paket & Bayar*, dan klik *Buat pesanan*.
-2. **Admin** membuka *Kasir*, lalu klik *Konfirmasi*. Masa aktif dan QR member terbit.
-3. Member membuka *QR Saya* untuk melihat QR Code.
-4. **Admin** membuka *Gate (Simulasi)*, lalu menempel token QR atau memakai kamera. Hasilnya diizinkan,
-   atau ditolak (QR tidak dikenal, masa aktif habis, atau scan ganda dalam 10 menit) disertai *Alert*.
-5. Untuk mencoba analisis, buka *Data & Notifikasi*, klik **Buat 150 member SINTETIS**, lalu buka *Dashboard*.
-6. Klik **Kirim notifikasi ke member At-Risk**. Notifikasi tercatat di log aplikasi (bukan dikirim sungguhan).
+| Halaman | Peran | Isi |
+|---|---|---|
+| Paket & Pembayaran, QR Saya, Notifikasi | Member, Admin | Pilih paket, buat pesanan, riwayat, QR akses, notifikasi dalam aplikasi |
+| Dashboard | Admin | KPI, omzet harian, jam tersibuk, K-Means, prediksi churn, member At-Risk |
+| Kasir | Admin | Periksa pesanan pending dan konfirmasi pembayaran (sekali per transaksi) |
+| Kelola Member | Admin | Aktifkan paket, reset password, ubah peran |
+| Smart Access Gate | Admin | Periksa QR lewat token atau kamera (simulasi) |
+| Alert Keamanan | Admin | Riwayat QR tidak valid, kedaluwarsa, dan scan ganda |
+| Data & Notifikasi | Admin | Data sintetis dan pencatatan notifikasi At-Risk |
 
-### 5. Menjalankan tes
+Setiap halaman memiliki tombol **Panduan Penggunaan** (ikon info) berisi fungsi halaman, langkah, dan catatan batasan.
+Isi panduan ada di `ui/guide_content.py`.
 
-```bash
-python -m pytest -q
-```
-
-Tes memakai database sementara dan akun admin sendiri, jadi tidak menyentuh `malibu.db` maupun `.env` Anda.
-
----
-
-## Hak akses
-
-| Fitur                                              | Member | Admin |
-|----------------------------------------------------|:------:|:-----:|
-| Paket & Bayar, QR Saya, Notifikasi                 |   ✅   |  ✅   |
-| Dashboard, Kasir, Gate, Alert, Data & Notifikasi   |   ❌   |  ✅   |
-| Kelola Member (aktifkan paket, reset password, ubah peran) | ❌ | ✅ |
-
-Admin memiliki **akses penuh ke semua fitur**, ditambah:
-
-- **Masa aktif tanpa batas** (sampai 2099-12-31) dan QR akses sendiri.
-- **Gate selalu terbuka** untuk QR admin: tanpa cek kedaluwarsa dan tanpa deteksi scan ganda.
-- Kunjungan admin **tidak dihitung** di statistik (kunjungan hari ini, jam tersibuk, clustering, churn),
-  supaya data analisis tetap murni data member.
-- Halaman **Kelola Member**: lihat semua akun, aktifkan paket langsung (kasir sekali jalan),
-  reset password, dan promosikan member menjadi admin (atau sebaliknya).
-  Admin tidak bisa mengubah peran akunnya sendiri, supaya tidak terkunci dari sistem.
-
-Fungsi manajemen akun memeriksa peran **di lapisan service** (`PermissionError` bila bukan admin),
-bukan hanya menyembunyikan menu di UI.
-
----
+Hak akses ditegakkan di lapisan service (`PermissionError` bila bukan admin), bukan hanya dengan menyembunyikan menu.
 
 ## Struktur folder
 
 ```
 malibu-gym-v2/
-├── app.py               # Antarmuka Streamlit: login/daftar, halaman member, halaman admin, navigasi per peran
+├── app.py                 # titik masuk: session, sidebar/navigasi, pemanggilan halaman
+├── views/                 # halaman: login.py, member.py, admin.py
+├── ui/                    # theme.py (tema, ikon Lucide, komponen), nav.py (halaman & akses), guide_content.py
 ├── core/
-│   ├── db.py            # Skema SQLite, koneksi, pembuatan admin otomatis dari .env, paket default
-│   ├── service.py       # Logika bisnis: registrasi, login, pesanan, pembayaran, QR, gate, alert,
-│   │                    #   notifikasi, manajemen akun admin
-│   ├── analytics.py     # KPI, omzet harian, jam tersibuk, fitur member, KMeans, model churn
-│   └── seed.py          # Generator data SINTETIS untuk demo analisis
-├── scripts/
-│   └── create_admin.py  # Perintah untuk membuat / mereset akun admin tanpa membuka database
-├── tests/
-│   ├── conftest.py      # Mengarahkan tes ke DB sementara + akun admin tes
-│   └── test_core.py     # Tes registrasi, pembayaran, gate, analitik, dan fitur admin
-├── .env.example         # Contoh konfigurasi (salin menjadi .env)
-├── requirements.txt     # Daftar dependensi
-└── .gitignore           # .env, *.db, cache tidak ikut ke Git
+│   ├── db.py              # skema, koneksi, provisioning admin & akun demo
+│   ├── service.py         # logika bisnis, autentikasi, login demo, operasi admin terlindungi
+│   ├── analytics.py       # KPI, jam tersibuk, K-Means, churn
+│   └── seed.py            # data SINTETIS untuk demo
+├── scripts/create_admin.py
+├── tests/                 # test_core.py, test_demo_and_ui.py
+├── .streamlit/config.toml # tema gelap
+├── .env.example  requirements.txt  .gitignore
 ```
 
-File yang muncul setelah aplikasi dijalankan (tidak masuk Git): `.env` (konfigurasi Anda) dan `malibu.db` (database).
+## Pengujian
 
-**Mengapa dipisah begini?** `app.py` hanya urusan tampilan. Aturan bisnis ada di `core/service.py` dan analisis di
-`core/analytics.py`, sehingga keduanya bisa dites tanpa membuka UI (itulah isi `tests/`).
-Ganti database nantinya cukup menyentuh `core/db.py`.
+```bash
+python -m pytest -q
+```
 
----
+Tes memakai database sementara dan tidak menyentuh `malibu.db` maupun `.env` Anda.
 
-## Masalah umum: admin tidak bisa login
+## Masalah umum
 
-Database **bukan** penyebabnya, karena dibuat otomatis. Akun admin hanya dibuat jika `ADMIN_EMAIL` dan
-`ADMIN_PASSWORD` terbaca saat aplikasi mulai. Cek berurutan:
-
-1. **File `.env` belum dibuat.** Hanya ada `.env.example`? Jalankan `cp .env.example .env`, isi password, lalu restart Streamlit.
-2. **`.env` salah tempat.** Harus berada di folder yang sama dengan `app.py` (bukan di dalam `core/`).
-3. **Lupa password / mengganti password di `.env`.** Password di `.env` hanya dipakai **saat akun admin pertama dibuat**.
-   Mengubahnya kemudian tidak mengubah akun yang sudah ada. Reset dengan:
-   ```bash
-   python -m scripts.create_admin email@contoh.com PasswordBaru123
-   ```
-   (tanpa argumen, skrip akan menanyakan email dan password.) Skrip ini juga memperbaiki akun yang terlanjur
-   berstatus member karena email tersebut sempat didaftarkan lewat form *Daftar*.
-4. **Email salah ketik.** Login tidak peka huruf besar/kecil, tetapi tidak boleh ada typo.
-5. **Di Streamlit Cloud**, isi `ADMIN_EMAIL`, `ADMIN_PASSWORD`, dan `DB_PATH` di *Secrets*, lalu reboot app.
-
-Ingin memulai dari nol? Hentikan aplikasi, hapus `malibu.db`, jalankan lagi. Semua data hilang, admin dibuat ulang dari `.env`.
-
----
-
-## Deploy
-
-Push ke GitHub, lalu deploy di Streamlit Community Cloud (isi `ADMIN_*` di *Secrets*). SQLite bersifat sementara
-di cloud (data hilang saat app di-reboot); untuk produksi ganti ke Supabase/PostgreSQL.
+- **Admin tidak bisa login:** pastikan `.env` ada di folder yang sama dengan `app.py`, restart aplikasi, atau reset dengan
+  `python -m scripts.create_admin email password`. Password di `.env` hanya dipakai saat akun dibuat.
+- **Tombol Pa Andi tidak muncul:** `DEMO_LOGIN_ENABLED` harus `true` dan aplikasi di-restart setelah mengubah `.env`.
+- **Mulai dari nol:** hentikan aplikasi, hapus `malibu.db`, jalankan lagi.
 
 ## Keterbatasan
 
-- Gerbang, pembayaran, dan notifikasi adalah **simulasi**.
-- Label churn = masa aktif lewat tanpa perpanjangan; skor member aktif bersifat *in-sample*.
-- Metrik pada data sintetis hanya untuk demo, bukan hasil data Gym Malibu sungguhan.
-- Pengecekan peran penuh hanya pada fungsi manajemen akun; fungsi kasir dan lainnya masih dibatasi lewat menu UI.
-- Mode internet mati belum ada.
+- Gerbang, pembayaran, dan notifikasi adalah **simulasi** (tidak ada perangkat gate, payment gateway, WhatsApp, atau email).
+- Data sintetis adalah data simulasi, **bukan data asli Malibu Gym**; metrik modelnya hanya untuk demo.
+- Label churn = masa aktif lewat tanpa perpanjangan; skor member aktif bersifat in-sample.
+- Hash password memakai PBKDF2-SHA256 dari pustaka standar; belum ada pembatasan percobaan login.
+- SQLite bersifat sementara di hosting seperti Streamlit Cloud; untuk produksi gunakan database server.

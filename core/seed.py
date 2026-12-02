@@ -3,7 +3,7 @@ import secrets
 from datetime import datetime, timedelta
 import numpy as np
 from .db import conn
-from .service import ts
+from .service import require_admin, ts
 
 FIRST = ["Budi", "Sari", "Andi", "Dewi", "Rudi", "Maya", "Agus", "Rina", "Joko", "Tina", "Eko", "Lia"]
 LAST = ["Santoso", "Wijaya", "Putra", "Lestari", "Hidayat", "Saputra", "Utami", "Nugroho"]
@@ -40,3 +40,11 @@ def seed(n=150, rng_seed=42):
                     if t <= now:
                         c.execute("INSERT INTO attendance(user_id,ts,result) VALUES(?,?,'GRANTED')", (uid, ts(t)))
     return n
+
+
+def seed_as_admin(actor_id, n=150):
+    """Pembuatan data sintetis lewat jalur terlindungi (hanya admin, 10-500 member)."""
+    require_admin(actor_id)
+    if not 10 <= int(n) <= 500:
+        raise ValueError("Jumlah member sintetis harus 10 sampai 500")
+    return seed(int(n))

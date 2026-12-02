@@ -1,4 +1,4 @@
-import os, sqlite3, hashlib, secrets
+import os, re, sqlite3, hashlib, secrets
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +11,8 @@ except ImportError:
 
 _db = os.getenv("DB_PATH", "malibu.db")
 DB_PATH = _db if os.path.isabs(_db) else str(ROOT / _db)  # relatif -> di root proyek, bukan folder kerja
+DEMO_PW_PLACEHOLDER = "ganti_dengan_password_demo_yang_aman"  # nilai contoh di .env.example: ditolak
+DEMO_DEFAULT_NAME, DEMO_DEFAULT_EMAIL = "Pa Andi", "pa.andi@malibu.local"
 FOREVER = "2099-12-31 23:59:59"  # masa aktif admin: tidak pernah kedaluwarsa
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
@@ -76,6 +78,42 @@ def grant_admin_access(c):
         c.execute("UPDATE users SET active_until=?, qr_token=? WHERE id=?",
                   (FOREVER, r["qr_token"] or secrets.token_urlsafe(16), r["id"]))
 
+def demo_config():
+    """Konfigurasi akun demo dari lingkungan (.env). Dibaca setiap dipanggil agar mudah diuji.
+    Login cepat hanya aktif bila DEMO_LOGIN_ENABLED=true. Password tidak punya nilai bawaan."""
+    enabled = (os.getenv("DEMO_LOGIN_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+    email = (os.getenv("DEMO_LOGIN_EMAIL") or "").strip().lower() or (DEMO_DEFAULT_EMAIL if enabled else "")
+    return dict(enabled=enabled, email=email, password=os.getenv("DEMO_LOGIN_PASSWORD") or "",
+                name=(os.getenv("DEMO_LOGIN_NAME") or "").strip() or DEMO_DEFAULT_NAME)
+
+def demo_problems(cfg=None):
+    """Daftar masalah konfigurasi akun demo (kosong = siap dipakai)."""
+    cfg = cfg or demo_config(); out = []
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", cfg["email"]):
+        out.append("DEMO_LOGIN_EMAIL belum diisi atau formatnya tidak valid.")
+    if not cfg["password"]:
+        out.append("DEMO_LOGIN_PASSWORD belum diisi.")
+    elif cfg["password"] == DEMO_PW_PLACEHOLDER:
+        out.append("DEMO_LOGIN_PASSWORD masih berisi nilai contoh dari .env.example; ganti dengan password Anda sendiri.")
+    elif len(cfg["password"]) < 8:
+        out.append("DEMO_LOGIN_PASSWORD minimal 8 karakter.")
+    return out
+
+def ensure_demo_admin(c):
+    """Buat akun demo (admin) HANYA bila belum ada. Akun yang sudah ada tidak diubah sama sekali
+    (password dan peran dibiarkan). Return: 'disabled' | 'incomplete' | 'exists' | 'created'."""
+    cfg = demo_config()
+    if not cfg["enabled"]:
+        return "disabled"
+    if demo_problems(cfg):
+        return "incomplete"
+    if c.execute("SELECT 1 FROM users WHERE email=?", (cfg["email"],)).fetchone():
+        return "exists"
+    salt, h = hash_pw(cfg["password"])
+    c.execute("INSERT INTO users(name,email,salt,pw_hash,role,created_at) VALUES(?,?,?,?,'admin',?)",
+              (cfg["name"], cfg["email"], salt, h, _now()))
+    return "created"
+
 def admin_exists():
     with conn() as c:
         return c.execute("SELECT 1 FROM users WHERE role='admin'").fetchone() is not None
@@ -90,4 +128,5 @@ def init():
             row = c.execute("SELECT role FROM users WHERE email=?", (email.lower(),)).fetchone()
             if not row or row["role"] != "admin":
                 upsert_admin(c, email, pw)
+        ensure_demo_admin(c)
         grant_admin_access(c)

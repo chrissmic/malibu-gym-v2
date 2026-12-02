@@ -1,6 +1,7 @@
 import io, re, secrets, sqlite3
 from datetime import datetime, timedelta
 import qrcode
+from . import db
 from .db import FOREVER, conn, hash_pw
 
 FMT = "%Y-%m-%d %H:%M:%S"
@@ -56,7 +57,8 @@ def create_order(uid, package_id, method):
 def pending_orders():
     with conn() as c:
         return [dict(r) for r in c.execute(
-            "SELECT t.id,u.name,p.name AS paket,t.amount,t.method,t.created_at FROM transactions t "
+            "SELECT t.id,u.name,u.email,p.name AS paket,p.days,t.amount,t.method,t.created_at,"
+            "u.active_until AS current_end FROM transactions t "
             "JOIN users u ON u.id=t.user_id JOIN packages p ON p.id=t.package_id "
             "WHERE t.status='pending' ORDER BY t.id")]
 
@@ -183,3 +185,80 @@ def activate_package(actor_id, target_id, package_id, method):
         if t["role"] == "admin":
             raise ValueError("Admin sudah punya akses tanpa batas, tidak perlu paket")
     return confirm_payment(create_order(target_id, package_id, method))
+
+
+# ---- Login cepat akun demo (dikendalikan .env; tidak ada password di source code) ----
+class DemoLoginError(ValueError):
+    pass
+
+def demo_status():
+    """Status fitur login cepat untuk UI: enabled, name, email, problems, ready."""
+    cfg = db.demo_config(); problems = db.demo_problems(cfg) if cfg["enabled"] else []
+    return dict(enabled=cfg["enabled"], name=cfg["name"], email=cfg["email"], problems=problems,
+                ready=cfg["enabled"] and not problems)
+
+def login_demo():
+    """Masuk sebagai akun demo tanpa mengetik kredensial. Akun dibuat bila belum ada; akun yang sudah
+    ada tidak pernah di-reset password/perannya. Return dict user, atau raise DemoLoginError."""
+    st_ = demo_status()
+    if not st_["enabled"]:
+        raise DemoLoginError("Login cepat dinonaktifkan. Setel DEMO_LOGIN_ENABLED=true di .env untuk memakainya.")
+    if st_["problems"]:
+        raise DemoLoginError("Konfigurasi akun demo belum lengkap: " + " ".join(st_["problems"]))
+    with conn() as c:
+        db.ensure_demo_admin(c)
+        db.grant_admin_access(c)
+        u = c.execute("SELECT * FROM users WHERE email=?", (st_["email"],)).fetchone()
+    if not u or u["role"] != "admin":
+        raise DemoLoginError(f"Email {st_['email']} sudah terdaftar tetapi bukan akun admin. Sistem tidak mengubahnya "
+                             "secara otomatis; gunakan email demo lain di .env atau ubah peran lewat Kelola Member.")
+    return dict(u)
+
+
+# ---- Operasi khusus admin: peran dicek di lapisan service (UI hanya memanggil fungsi ini) ----
+def require_admin(actor_id):
+    with conn() as c:
+        _require_admin(c, actor_id)
+
+def admin_pending_orders(actor_id):
+    require_admin(actor_id)
+    return pending_orders()
+
+def admin_confirm_payment(actor_id, tx_id):
+    """Konfirmasi pembayaran (hanya admin, hanya sekali per transaksi). Return masa aktif baru."""
+    require_admin(actor_id)
+    return confirm_payment(tx_id)
+
+def admin_recent_paid(actor_id, limit=8):
+    require_admin(actor_id)
+    with conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT t.id,u.name,p.name AS paket,t.amount,t.method,t.paid_at FROM transactions t "
+            "JOIN users u ON u.id=t.user_id JOIN packages p ON p.id=t.package_id "
+            "WHERE t.status='paid' AND u.is_synthetic=0 ORDER BY t.paid_at DESC, t.id DESC LIMIT ?", (limit,))]
+
+def admin_scan(actor_id, token, at=None):
+    require_admin(actor_id)
+    return scan(token, at)
+
+def admin_gate_log(actor_id, limit=10):
+    require_admin(actor_id)
+    with conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT a.ts,COALESCE(u.name,'(tidak dikenal)') AS nama,a.result,a.reason FROM attendance a "
+            "LEFT JOIN users u ON u.id=a.user_id WHERE u.is_synthetic IS NOT 1 ORDER BY a.id DESC LIMIT ?", (limit,))]
+
+def admin_alerts(actor_id, limit=50):
+    require_admin(actor_id)
+    return alerts(limit)
+
+def admin_notify(actor_id, user_ids, message):
+    require_admin(actor_id)
+    notify(user_ids, message)
+    return len(list(user_ids))
+
+def projected_end(order, at=None):
+    """Perkiraan masa aktif baru bila pesanan (dari pending_orders) dikonfirmasi sekarang."""
+    at = at or now()
+    start = max(at, parse(order["current_end"])) if order.get("current_end") else at
+    return ts(start + timedelta(days=order["days"]))

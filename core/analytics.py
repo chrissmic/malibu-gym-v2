@@ -70,8 +70,20 @@ def clusters(df):
     names = {c: LABELS[k][i] for i, c in enumerate(order)}
     return df.assign(cluster=[names[c] for c in m.labels_]), round(float(s), 3)
 
+def churn_readiness(df):
+    """(cukup, pesan) — syarat data minimum agar model churn boleh ditampilkan."""
+    n = len(df)
+    if n < 30:
+        return False, f"Butuh minimal 30 member berpaket untuk melatih model; saat ini baru {n}."
+    if df.churn.nunique() < 2:
+        return False, "Semua member berstatus sama (belum ada yang berhenti atau semuanya berhenti), model tidak bisa belajar pola."
+    mn = int(df.churn.value_counts().min())
+    if mn < 8:
+        return False, f"Kelompok terkecil (aktif/berhenti) baru {mn} member; butuh minimal 8 agar evaluasi bermakna."
+    return True, ""
+
 def churn_model(df, thr=0.6):
-    if len(df) < 30 or df.churn.nunique() < 2 or df.churn.value_counts().min() < 8:
+    if not churn_readiness(df)[0]:
         return None, None
     X, y = df[FEATS], df.churn
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, stratify=y, random_state=42)
@@ -86,3 +98,32 @@ def churn_model(df, thr=0.6):
     act["churn_prob"] = models["Logistic Regression"].predict_proba(act[FEATS])[:, 1]
     act["at_risk"] = act.churn_prob >= thr
     return pd.DataFrame(rows).round(3), act.sort_values("churn_prob", ascending=False)
+
+
+CLUSTER_NOTES = {
+    "Tidak Aktif": "Hampir tidak datang dalam 30 hari terakhir. Prioritas utama untuk dihubungi.",
+    "Jarang": "Datang sesekali. Perlu dorongan agar kebiasaan latihan terbentuk.",
+    "Sedang": "Datang cukup teratur. Pertahankan dengan program atau promo perpanjangan.",
+    "Rajin": "Datang sangat sering dan baru-baru ini. Member paling loyal.",
+}
+
+def data_scope():
+    """Jumlah member asli vs sintetis (untuk label transparansi di dashboard)."""
+    r = _q("SELECT COALESCE(SUM(is_synthetic=0),0) AS real, COALESCE(SUM(is_synthetic=1),0) AS synthetic "
+           "FROM users WHERE role='member'").iloc[0]
+    return dict(real=int(r["real"]), synthetic=int(r["synthetic"]))
+
+def cluster_summary(cl):
+    """Ringkasan per kelompok K-Means: jumlah, persen, rata-rata fitur (urut dari paling tidak aktif)."""
+    g = cl.groupby("cluster")[FEATS].mean().round(1)
+    g["jumlah"] = cl["cluster"].value_counts()
+    g["persen"] = (g["jumlah"] / len(cl) * 100).round(1)
+    order = [x for x in ["Tidak Aktif", "Jarang", "Sedang", "Rajin"] if x in g.index]
+    return g.loc[order].reset_index()
+
+def peak_summary(h):
+    """Hari dan jam tersibuk dari matriks hari x jam (None bila kosong)."""
+    if h is None or h.values.sum() == 0:
+        return None
+    day = h.sum(axis=1).idxmax(); hour = int(h.sum(axis=0).idxmax())
+    return dict(day=day, hour=hour, total=int(h.values.sum()))

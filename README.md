@@ -87,7 +87,7 @@ malibu-gym-v2/
 ├── scripts/create_admin.py
 ├── tests/                 # test_core.py, test_demo_and_ui.py
 ├── .streamlit/config.toml # tema gelap
-├── .env.example  requirements.txt  .gitignore
+├── .env requirements.txt 
 ```
 
 ## Pengujian

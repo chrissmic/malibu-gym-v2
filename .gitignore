@@ -3,19 +3,11 @@
 .env.*
 !.env.example
 
-# Python
-__pycache__/
-*.py[cod]
-venv/
-.venv/
-
-# Database
 *.db
 *.sqlite
 *.sqlite3
 
-# Streamlit secrets
+__pycache__/
+.venv/
+venv/
 .streamlit/secrets.toml
-
-# IDE
-.vscode/
